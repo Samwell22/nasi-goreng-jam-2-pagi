@@ -1,18 +1,23 @@
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Block Dodger, a
-// plain 2D canvas game where a paddle dodges falling blocks and catches coins, with a title screen,
-// score, lives and levels, game over and restart, flat colours and no sound. Build your own game
-// (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// Nasi Goreng Jam 2 Pagi — the hand-in program for the make.fun point-and-click bounty
+// (Node 22, standard library only). The game is this directory's game/ folder: plain static
+// files a desktop browser loads offline, no build step and no network request. Rian, a hungry
+// kos kid at 2 a.m., hunts down leftover rice, an egg and kecap, fries them on the stove and
+// eats until the win screen. This program copies game/ and screenshots/ from beside this file
+// to /output and writes /output/dossier.json with the vendored make.fun library — and then it
+// checks its own work: it refuses early, in plain words, when game/ or screenshots/ is not
+// where it should be; it compares every copied file against its source by size and sha256 and
+// fails loudly on any mismatch; and it leaves a manifest.json beside dossier.json listing
+// every handed-in file with its size and hash. dossier.json itself is left exactly as
+// buildDossier writes it: the gate rebuilds it and compares byte for byte, so nothing extra
+// goes in there. The manifest carries no timestamp, so two runs of this program write the
+// same bytes.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,10 +27,103 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
+// ---- this hand-in's own checks: pre-flight, copy verification, manifest ----
+
+/** Stop the run with a plain-words error on stderr and a non-zero exit. */
+function fail(message: string): never {
+  console.error(`main.ts: ${message}`);
+  process.exit(1);
+}
+
+/** One plain file inside a handed-in tree, with the size and sha256 its copy must match. */
+interface HandedFile {
+  path: string;
+  bytes: number;
+  sha256: string;
+}
+
+/** The sha256 hex of a file's whole bytes. */
+function sha256Of(path: string): string {
+  return createHash('sha256').update(readFileSync(path)).digest('hex');
+}
+
+/**
+ * Every plain file under `root`, as paths relative to it, in name order. A directory is
+ * walked; anything that is neither a plain file nor a directory (a symlink, a socket) stops
+ * the run, because the gate only accepts plain files and directories.
+ */
+function listFiles(root: string, rel = ''): string[] {
+  const found: string[] = [];
+  for (const entry of readdirSync(rel === '' ? root : join(root, rel), { withFileTypes: true })) {
+    const path = rel === '' ? entry.name : `${rel}/${entry.name}`;
+    if (entry.isDirectory()) found.push(...listFiles(root, path));
+    else if (entry.isFile()) found.push(path);
+    else fail(`${root}/${path} is not a plain file or directory (the entry holds plain files and directories only)`);
+  }
+  return found.sort();
+}
+
+// Pre-flight: refuse early, in plain words, instead of failing halfway through the copy
+// with a raw error from the file system.
+const gameDir = join(here, 'game');
+const shotsDir = join(here, 'screenshots');
+if (!existsSync(gameDir) || !lstatSync(gameDir).isDirectory()) {
+  fail('game/ is missing or not a directory (it holds the playable game, with index.html at its root)');
+}
+const indexHtml = join(gameDir, 'index.html');
+if (!existsSync(indexHtml) || !lstatSync(indexHtml).isFile()) {
+  fail('game/index.html is missing or not a regular file (the page a browser opens)');
+}
+if (!existsSync(shotsDir) || !lstatSync(shotsDir).isDirectory()) {
+  fail('screenshots/ is missing or not a directory (it holds 3 or 4 PNG or JPEG renders of the game)');
+}
+
+// Copy, then prove the copy: every file the source holds must be in /output with the same
+// size and the same bytes, and nothing extra may sit beside them — a stale file from an
+// earlier run in the same output directory is a mismatch, not something to keep quiet.
+// An output path that already exists as a plain file (not a directory) is refused here,
+// in plain words, instead of failing inside the copy with a raw file-system error.
+if (existsSync(out) && !lstatSync(out).isDirectory()) {
+  fail(`${out} exists and is not a directory (MAKEFUN_OUTPUT_DIR must name a directory)`);
+}
 mkdirSync(out, { recursive: true });
-cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
+cpSync(gameDir, join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
-if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+cpSync(shotsDir, join(out, 'screenshots'), { recursive: true });
+
+function verifyCopy(sourceDir: string, destDir: string, label: string): HandedFile[] {
+  const sourceFiles = listFiles(sourceDir);
+  const destFiles = listFiles(destDir);
+  const missing = sourceFiles.filter((f) => !destFiles.includes(f));
+  if (missing.length > 0) {
+    fail(`${label}/ did not copy whole: missing ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ` and ${missing.length - 5} more` : ''}`);
+  }
+  const extra = destFiles.filter((f) => !sourceFiles.includes(f));
+  if (extra.length > 0) {
+    fail(`${label}/ in ${out} holds files the entry does not: ${extra.slice(0, 5).join(', ')}${extra.length > 5 ? ` and ${extra.length - 5} more` : ''}`);
+  }
+  const copied: HandedFile[] = [];
+  for (const path of sourceFiles) {
+    const sourcePath = join(sourceDir, path);
+    const destPath = join(destDir, path);
+    const sourceBytes = lstatSync(sourcePath).size;
+    const destBytes = lstatSync(destPath).size;
+    if (sourceBytes !== destBytes) {
+      fail(`${label}/${path} copied as ${destBytes} bytes, but the source is ${sourceBytes} bytes`);
+    }
+    const sourceHash = sha256Of(sourcePath);
+    if (sourceHash !== sha256Of(destPath)) {
+      fail(`${label}/${path} copied with different bytes than the source (sha256 mismatch)`);
+    }
+    copied.push({ path: `${label}/${path}`, bytes: sourceBytes, sha256: sourceHash });
+  }
+  return copied;
+}
+
+const handedFiles = [
+  ...verifyCopy(gameDir, join(out, 'game'), 'game'),
+  ...verifyCopy(shotsDir, join(out, 'screenshots'), 'screenshots'),
+];
 
 // The scorer's own caps (reference/gate.json): only text_max_bytes shapes the bytes; the others refuse an entry the
 // scorer would refuse (more than 4 screenshots or one over 256 KiB; more than 993 files in game/ or 48 MiB of game
@@ -50,6 +148,31 @@ try {
   console.error(refusalReport(out, 'game', caps, err));
   process.exitCode = 1;
 }
+
+// The manifest: every handed-in file with its size and sha256, as plain JSON beside
+// dossier.json. It holds no timestamp and nothing else that changes between runs, so two
+// runs of this program write the same bytes. dossier.json itself is not listed by the copy
+// check above, so it joins the manifest here, after buildDossier wrote it.
+const dossierPath = join(out, 'dossier.json');
+if (!existsSync(dossierPath) || !lstatSync(dossierPath).isFile() || lstatSync(dossierPath).size === 0) {
+  fail('dossier.json was not written');
+}
+const manifestFiles = [
+  ...handedFiles,
+  { path: 'dossier.json', bytes: lstatSync(dossierPath).size, sha256: sha256Of(dossierPath) },
+];
+const manifest = {
+  format: 'nasi-goreng-manifest/v1',
+  game: 'Nasi Goreng Jam 2 Pagi',
+  files: manifestFiles,
+  total_files: manifestFiles.length,
+  total_bytes: manifestFiles.reduce((sum, f) => sum + f.bytes, 0),
+};
+writeFileSync(join(out, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+
+console.log(
+  `main.ts: handed in ${manifest.total_files} files (${manifest.total_bytes.toLocaleString('en-US')} bytes) to ${out}`,
+);
 
 // ---- dossier refusals: this block is the same in every make.fun game and app kit's main.ts ----
 
