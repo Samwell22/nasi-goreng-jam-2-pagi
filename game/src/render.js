@@ -2,7 +2,7 @@
 // jendela. Semua gambar digambar vektor di canvas, tanpa aset eksternal.
 // Animasi denyut hotspot memakai state.t (waktu terakumulasi), jadi render
 // deterministik untuk seed/shot yang sama.
-import { DIALOG_H, DIALOG_Y, FIELD, FONT, HOTSPOTS, INV_H, INV_Y, ITEMS, PALETTE } from './config.js';
+import { DIALOG_H, DIALOG_Y, FIELD, FONT, HOTSPOTS, HOTSPOTS2, INV_H, INV_Y, ITEMS, PALETTE } from './config.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
@@ -194,6 +194,40 @@ export function createRenderer(canvas) {
     void state;
   }
 
+  function drawDoor(state) {
+    // Pintu kos: hanya terlihat setelah gas habis (jalan ke warung).
+    if (!state.gasOut) return;
+    const x = 316, y = 260, w = 90, h = 240;
+    ctx.fillStyle = '#3a2c1c';
+    rr(ctx, x - 8, y - 8, w + 16, h + 16, 6);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.stallWood;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = PALETTE.stallWoodDark;
+    ctx.lineWidth = 2;
+    for (let i = 1; i < 3; i += 1) {
+      ctx.beginPath();
+      ctx.moveTo(x + (w / 3) * i, y);
+      ctx.lineTo(x + (w / 3) * i, y + h);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(x, y + h / 2);
+    ctx.lineTo(x + w, y + h / 2);
+    ctx.stroke();
+    // gagang + kertas tempel "WARUNG ->"
+    ctx.fillStyle = '#d8c26a';
+    ctx.beginPath();
+    ctx.arc(x + w - 14, y + h / 2, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.poster;
+    ctx.fillRect(x + 8, y + 18, 74, 30);
+    ctx.fillStyle = '#c0392b';
+    ctx.font = font(11, 'bold');
+    ctx.textAlign = 'center';
+    ctx.fillText('WARUNG ->', x + w / 2, y + 37);
+  }
+
   function drawPoster() {
     ctx.fillStyle = PALETTE.poster;
     rr(ctx, 560, 60, 150, 110, 4);
@@ -222,18 +256,18 @@ export function createRenderer(canvas) {
   }
 
   function drawMattress() {
-    // kasur lipat + selimut + bantal
+    // kasur lipat + selimut + bantal (disisakan ruang untuk pintu kos)
     ctx.fillStyle = PALETTE.mattressDark;
-    rr(ctx, 56, 452, 340, 68, 10);
+    rr(ctx, 56, 452, 260, 68, 10);
     ctx.fill();
     ctx.fillStyle = PALETTE.mattress;
-    rr(ctx, 56, 440, 340, 60, 10);
+    rr(ctx, 56, 440, 260, 60, 10);
     ctx.fill();
     ctx.strokeStyle = '#7d3a34';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(56, 470);
-    ctx.lineTo(396, 470);
+    ctx.lineTo(316, 470);
     ctx.stroke();
     // bantal
     ctx.fillStyle = '#efe6d0';
@@ -248,7 +282,7 @@ export function createRenderer(canvas) {
   }
 
   function drawMochi(state) {
-    const x = 296, y = 436;
+    const x = 330, y = 436;
     const bob = Math.sin(state.t * 1.4) * 1.5; // napas tidur
     // ekor
     ctx.strokeStyle = PALETTE.catDark;
@@ -539,9 +573,10 @@ export function createRenderer(canvas) {
     ctx.stroke();
   }
 
-  function drawRian(state) {
+  function drawRian(state, px, py) {
     // Rian, anak kos: kaos oblong putih, sarung kotak-kotak, rambut acak-acakan.
-    const x = 748, y = 300; // kepala di atas
+    const x = px === undefined ? 748 : px;
+    const y = py === undefined ? 300 : py; // kepala di atas
     const sway = Math.sin(state.t * 1.1) * 2;
     // kaki + sandal
     ctx.fillStyle = PALETTE.skinDark;
@@ -668,12 +703,348 @@ export function createRenderer(canvas) {
     }
   }
 
+  // ---- scene 2: warung Pak Slamet di seberang jalan ----
+
+  function drawStreetSky(state) {
+    // langit malam + atap rumah jauh
+    const grad = ctx.createLinearGradient(0, 0, 0, 430);
+    grad.addColorStop(0, PALETTE.sky2);
+    grad.addColorStop(1, PALETTE.sky2Light);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, FIELD.width, 430);
+    ctx.fillStyle = '#fff8d0';
+    const stars = [[60, 40], [180, 90], [300, 50], [430, 110], [560, 60], [900, 70], [1050, 40], [1180, 100], [760, 130], [240, 150]];
+    for (const [sx, sy] of stars) {
+      ctx.beginPath();
+      ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // bulan (digeser kiri supaya tidak ketutup lampu jalan)
+    ctx.fillStyle = PALETTE.moon;
+    ctx.beginPath();
+    ctx.arc(1000, 65, 30, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.sky2;
+    ctx.beginPath();
+    ctx.arc(988, 57, 26, 0, Math.PI * 2);
+    ctx.fill();
+    // siluet atap rumah tetangga
+    ctx.fillStyle = PALETTE.roofFar;
+    ctx.fillRect(40, 360, 300, 70);
+    ctx.beginPath();
+    ctx.moveTo(30, 362);
+    ctx.lineTo(190, 300);
+    ctx.lineTo(350, 362);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(980, 380, 260, 50);
+    ctx.beginPath();
+    ctx.moveTo(970, 382);
+    ctx.lineTo(1110, 330);
+    ctx.lineTo(1250, 382);
+    ctx.closePath();
+    ctx.fill();
+    // trotoar + jalan
+    ctx.fillStyle = PALETTE.sidewalk;
+    ctx.fillRect(0, 430, FIELD.width, 40);
+    ctx.fillStyle = PALETTE.street;
+    ctx.fillRect(0, 470, FIELD.width, 74);
+    ctx.fillStyle = PALETTE.streetLine;
+    for (let x = 20; x < FIELD.width; x += 90) ctx.fillRect(x, 508, 52, 6);
+    void state;
+  }
+
+  function drawGangSign() {
+    // papan "GANG KOS" di ujung kiri: jalan pulang
+    ctx.fillStyle = '#3a2c1c';
+    ctx.fillRect(96, 210, 10, 130);
+    ctx.fillStyle = PALETTE.signGreen;
+    rr(ctx, 20, 150, 170, 56, 8);
+    ctx.fill();
+    ctx.strokeStyle = '#d8c26a';
+    ctx.lineWidth = 3;
+    rr(ctx, 20, 150, 170, 56, 8);
+    ctx.stroke();
+    text('<- GANG KOS', 105, 186, 20, '#f5ecd7', 'center', 'bold');
+  }
+
+  function drawCrates(state) {
+    // tumpukan kardus krupuk; korek terselip di sini
+    const boxes = [
+      [96, 452, 84, 56],
+      [186, 452, 78, 56],
+      [130, 398, 88, 54],
+    ];
+    for (const [x, y, w, h] of boxes) {
+      ctx.fillStyle = PALETTE.crate;
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = PALETTE.crateDark;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, y, w, h);
+      ctx.beginPath();
+      ctx.moveTo(x, y + h / 2);
+      ctx.lineTo(x + w, y + h / 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x + w / 2, y);
+      ctx.lineTo(x + w / 2, y + h);
+      ctx.stroke();
+    }
+    text('KRUPUK', 172, 430, 13, '#5a3a1a', 'center', 'bold');
+    // koreknya kelihatan sedikit setelah ditemukan
+    if (state.gotKorek) {
+      ctx.fillStyle = '#c0392b';
+      ctx.fillRect(150, 392, 10, 8);
+    }
+  }
+
+  function drawLampPost() {
+    // tiang lampu jalan di ujung kanan, jauh dari motor
+    const x = 1235, y = 90;
+    ctx.strokeStyle = '#2b2b2e';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(x, 470);
+    ctx.lineTo(x, y + 30);
+    ctx.quadraticCurveTo(x, y, x - 40, y);
+    ctx.stroke();
+    const glow = ctx.createRadialGradient(x - 40, y + 8, 6, x - 40, y + 8, 120);
+    glow.addColorStop(0, 'rgba(255, 216, 130, 0.5)');
+    glow.addColorStop(1, 'rgba(255, 216, 130, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - 160, y - 110, 240, 240);
+    ctx.fillStyle = PALETTE.lampGlow;
+    ctx.beginPath();
+    ctx.ellipse(x - 40, y + 8, 16, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff3c4';
+    ctx.beginPath();
+    ctx.ellipse(x - 40, y + 10, 9, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawWarung(state) {
+    // gerobak warung Pak Slamet: tenda garis, spanduk, etalase gorengan
+    const x = 560, top = 250;
+    // tiang + tenda
+    ctx.fillStyle = PALETTE.stallWoodDark;
+    ctx.fillRect(x, top + 30, 12, 210);
+    ctx.fillRect(x + 420, top + 30, 12, 210);
+    for (let i = 0; i < 7; i += 1) {
+      ctx.fillStyle = i % 2 === 0 ? PALETTE.awningRed : PALETTE.awningWhite;
+      ctx.beginPath();
+      ctx.moveTo(x - 10 + i * 64, top);
+      ctx.lineTo(x + 54 + i * 64, top);
+      ctx.lineTo(x + 46 + i * 64, top + 44);
+      ctx.lineTo(x - 2 + i * 64, top + 44);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // spanduk
+    ctx.fillStyle = '#f4ead2';
+    rr(ctx, x + 30, top + 56, 372, 44, 6);
+    ctx.fill();
+    text('WARUNG PAK SLAMET', x + 216, top + 78, 20, '#c0392b', 'center', 'bold');
+    text('BUKA 24 JAM - GORENGAN - KOPI - GAS 3 KG', x + 216, top + 94, 11, '#5a4632', 'center');
+    // lampu gantung warung
+    const glow = ctx.createRadialGradient(x + 216, top + 120, 8, x + 216, top + 120, 150);
+    glow.addColorStop(0, 'rgba(255, 216, 130, 0.45)');
+    glow.addColorStop(1, 'rgba(255, 216, 130, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(x + 66, top - 30, 300, 300);
+    ctx.strokeStyle = '#2b2118';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x + 216, top + 100);
+    ctx.lineTo(x + 216, top + 116);
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.lampGlow;
+    ctx.beginPath();
+    ctx.arc(x + 216, top + 124, 12, 0, Math.PI * 2);
+    ctx.fill();
+    // meja warung + etalase kaca
+    ctx.fillStyle = PALETTE.stallWoodDark;
+    ctx.fillRect(x + 16, 440, 400, 80);
+    ctx.fillStyle = PALETTE.stallWood;
+    rr(ctx, x + 8, 424, 416, 22, 4);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(207, 216, 220, 0.35)';
+    rr(ctx, x + 30, 330, 200, 94, 6);
+    ctx.fill();
+    ctx.strokeStyle = '#9fb0b8';
+    ctx.lineWidth = 2;
+    rr(ctx, x + 30, 330, 200, 94, 6);
+    ctx.stroke();
+    // gorengan di etalase
+    const snacks = [[70, 396], [110, 400], [150, 394], [190, 400]];
+    for (const [sx, sy] of snacks) {
+      ctx.fillStyle = '#d98a2b';
+      ctx.beginPath();
+      ctx.ellipse(x + sx, sy, 18, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#b96f1e';
+      ctx.beginPath();
+      ctx.ellipse(x + sx, sy + 2, 12, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // dandang + uap, termos, toples kerupuk
+    ctx.fillStyle = '#9fb0b8';
+    ctx.beginPath();
+    ctx.ellipse(x + 300, 408, 34, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#7d8a91';
+    ctx.fillRect(x + 268, 408, 64, 16);
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    const wob = Math.sin(state.t * 2) * 4;
+    ctx.beginPath();
+    ctx.moveTo(x + 300 + wob, 396);
+    ctx.quadraticCurveTo(x + 306, 380, x + 300 + wob, 368);
+    ctx.stroke();
+    ctx.fillStyle = '#c0392b';
+    rr(ctx, x + 356, 360, 26, 64, 6);
+    ctx.fill();
+    ctx.fillStyle = '#f4ead2';
+    ctx.fillRect(x + 356, 372, 26, 18);
+    text('KOPI', x + 369, 386, 9, '#c0392b', 'center', 'bold');
+    // tabung gas cadangan di atas meja warung (hadiah misi)
+    if (!state.gotGas) {
+      ctx.fillStyle = PALETTE.gasGreen;
+      rr(ctx, x + 386, 368, 30, 56, 8);
+      ctx.fill();
+      ctx.fillStyle = PALETTE.gasGreenDark;
+      ctx.fillRect(x + 395, 356, 12, 14);
+      ctx.fillStyle = '#f5ecd7';
+      ctx.font = font(8, 'bold');
+      ctx.textAlign = 'center';
+      ctx.fillText('GAS', x + 401, 400);
+    }
+  }
+
+  function drawSlamet(state) {
+    // Pak Slamet: peci, kumis, kemeja + celemek, berdiri di kiri warung
+    const x = 500, y = 220;
+    const sway = Math.sin(state.t * 1.1 + 2) * 1.5;
+    // badan + celemek
+    ctx.fillStyle = PALETTE.slametShirt;
+    rr(ctx, x - 36 + sway, y + 58, 76, 96, 12);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.apron;
+    rr(ctx, x - 26 + sway, y + 66, 56, 88, 8);
+    ctx.fill();
+    ctx.fillStyle = '#c0392b';
+    text('SLAMET', x + 2 + sway, y + 96, 11, '#c0392b', 'center', 'bold');
+    // lengan bersandar ke meja
+    ctx.fillStyle = PALETTE.skin;
+    ctx.beginPath();
+    ctx.ellipse(x - 40 + sway, y + 108, 10, 26, 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(x + 44 + sway, y + 108, 10, 26, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+    // leher + kepala
+    ctx.fillStyle = PALETTE.skin;
+    ctx.fillRect(x - 8 + sway, y + 44, 20, 16);
+    ctx.beginPath();
+    ctx.arc(x + 2 + sway, y + 22, 26, 0, Math.PI * 2);
+    ctx.fill();
+    // peci hitam
+    ctx.fillStyle = PALETTE.peci;
+    ctx.beginPath();
+    ctx.ellipse(x + 2 + sway, y + 2, 27, 12, 0, Math.PI, 0);
+    ctx.fill();
+    ctx.fillRect(x - 25 + sway, y - 2, 54, 8);
+    // kumis tebal + mata ramah
+    ctx.fillStyle = '#3a2c1c';
+    ctx.beginPath();
+    ctx.ellipse(x - 8 + sway, y + 30, 10, 4, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(x + 12 + sway, y + 30, 10, 4, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#241a12';
+    ctx.beginPath();
+    ctx.arc(x - 8 + sway, y + 20, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x + 12 + sway, y + 20, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#7d3a34';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x + 2 + sway, y + 38, 6, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+    // gelembung sapaan (di kiri kepala, supaya tidak ketutup label hotspot)
+    if (!state.gotGas) {
+      const pop = 0.5 + Math.sin(state.t * 2.4) * 0.5;
+      ctx.fillStyle = `rgba(245, 236, 215, ${0.55 + pop * 0.45})`;
+      ctx.font = font(15, 'bold');
+      ctx.textAlign = 'left';
+      ctx.fillText('Rian!', x - 108 + sway, y - 4 - pop * 6);
+    }
+  }
+
+  function drawMotor() {
+    // motor tua Pak Slamet, parkir di kanan jalan
+    const x = 980, y = 470;
+    ctx.fillStyle = '#1c1c1f';
+    ctx.beginPath();
+    ctx.arc(x + 30, y + 35, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x + 170, y + 35, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#9fb0b8';
+    ctx.beginPath();
+    ctx.arc(x + 30, y + 35, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x + 170, y + 35, 9, 0, Math.PI * 2);
+    ctx.fill();
+    // tangki + rangka
+    ctx.fillStyle = PALETTE.motor;
+    ctx.beginPath();
+    ctx.moveTo(x + 44, y + 30);
+    ctx.lineTo(x + 104, y - 16);
+    ctx.lineTo(x + 150, y - 16);
+    ctx.lineTo(x + 178, y + 30);
+    ctx.lineTo(x + 150, y + 34);
+    ctx.lineTo(x + 76, y + 34);
+    ctx.closePath();
+    ctx.fill();
+    // jok
+    ctx.fillStyle = PALETTE.motorDark;
+    rr(ctx, x + 78, y - 32, 76, 16, 6);
+    ctx.fill();
+    // stang + lampu depan
+    ctx.strokeStyle = '#3f3f44';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(x + 150, y - 16);
+    ctx.lineTo(x + 168, y - 44);
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.lampGlow;
+    ctx.beginPath();
+    ctx.arc(x + 172, y - 46, 7, 0, Math.PI * 2);
+    ctx.fill();
+    // pelat nomor
+    ctx.fillStyle = '#f4ead2';
+    ctx.fillRect(x + 84, y + 44, 62, 16);
+    ctx.fillStyle = '#1c1c1f';
+    ctx.font = font(11, 'bold');
+    ctx.textAlign = 'center';
+    ctx.fillText('B 1998 SL', x + 115, y + 56);
+  }
+
   // ---- hotspot ----
 
   function drawHotspots(state) {
     if (state.screen !== SCREEN_PLAY) return;
-    for (const hs of HOTSPOTS) {
+    const list = state.scene === 'warung' ? HOTSPOTS2 : HOTSPOTS;
+    for (const hs of list) {
       if (hs.needsCooked && !state.cooked) continue;
+      if (hs.needsGasOut && !state.gasOut) continue;
       const cx = hs.x + hs.w / 2;
       const top = hs.y - 26;
       const pulse = 0.55 + Math.sin(state.t * 3 + hs.x) * 0.45;
@@ -748,6 +1119,26 @@ export function createRenderer(canvas) {
       ctx.fillStyle = '#f5d76e';
       ctx.fillRect(x + s * 0.36, y + s * 0.34, s * 0.1, s * 0.06);
       ctx.fillRect(x + s * 0.56, y + s * 0.4, s * 0.1, s * 0.06);
+    } else if (itemId === 'gas') {
+      ctx.fillStyle = PALETTE.gasGreen;
+      rr(ctx, x + s * 0.3, y + s * 0.3, s * 0.4, s * 0.56, 5);
+      ctx.fill();
+      ctx.fillStyle = PALETTE.gasGreenDark;
+      ctx.fillRect(x + s * 0.42, y + s * 0.16, s * 0.16, s * 0.16);
+      ctx.fillStyle = '#f5ecd7';
+      ctx.font = font(8, 'bold');
+      ctx.textAlign = 'center';
+      ctx.fillText('GAS', x + s / 2, y + s * 0.64);
+    } else if (itemId === 'korek') {
+      ctx.fillStyle = '#c0392b';
+      rr(ctx, x + s * 0.36, y + s * 0.3, s * 0.28, s * 0.56, 4);
+      ctx.fill();
+      ctx.fillStyle = '#e8e4da';
+      ctx.fillRect(x + s * 0.4, y + s * 0.18, s * 0.2, s * 0.14);
+      ctx.fillStyle = PALETTE.yolk;
+      ctx.beginPath();
+      ctx.arc(x + s / 2, y + s * 0.12, s * 0.07, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
@@ -800,11 +1191,16 @@ export function createRenderer(canvas) {
       }
     }
     // petunjuk misi
+    const bahanCount = ['nasi', 'telur', 'kecap'].filter((k) => state.got[k]).length;
     const hint = state.won
       ? 'KENYANG! Misi selesai.'
       : state.cooked
         ? 'Nasi goreng sudah jadi. Klik piringnya, makan!'
-        : `Bahan: ${state.inventory.length}/3 — cari nasi, telur, kecap, lalu masak di kompor.`;
+        : state.gasOut && !state.gotGas
+          ? 'Gas habis! Ke warung Pak Slamet, bantu cari koreknya.'
+          : state.gasOut && state.gotGas
+            ? 'Tabung gas sudah ada. Masak di kompor!'
+            : `Bahan: ${bahanCount}/3 — cari nasi, telur, kecap, lalu masak di kompor.`;
     text(hint, FIELD.width - 18, INV_Y + 46, 14, PALETTE.muted, 'right');
   }
 
@@ -856,7 +1252,7 @@ export function createRenderer(canvas) {
     ctx.stroke();
     text('KENYANG!', 640, 196, 64, PALETTE.accent, 'center', 'bold');
     text('Rian habis satu piring nasi goreng racikan sendiri.', 640, 238, 19, PALETTE.text, 'center');
-    text('Mochi dapat sebutir nasi. Kontrak kos tetap aman.', 640, 268, 19, PALETTE.text, 'center');
+    text('Tabung gas pinjaman Pak Slamet kembali utuh. Mochi dapat sebutir nasi.', 640, 268, 19, PALETTE.text, 'center');
     // piring kosong + skor
     drawItemIcon('nasgor', 600, 290, 80);
     text(`Waktu masak: ${formatTime(state.elapsed)}`, 640, 396, 18, PALETTE.muted, 'center');
@@ -878,20 +1274,32 @@ export function createRenderer(canvas) {
     ctx.setTransform(view.scale, 0, 0, view.scale, view.x, view.y);
     ctx.fillStyle = PALETTE.backdrop;
     ctx.fillRect(-view.x / view.scale, -view.y / view.scale, FIELD.width + (2 * view.x) / view.scale, FIELD.height + (2 * view.y) / view.scale);
-    drawWall();
-    drawFloor();
-    drawWindow(state);
-    drawPoster();
-    drawCalendar();
-    drawMattress();
-    drawMochi(state);
-    drawGalon();
-    drawFan(state);
-    drawTableAndCooker(state);
-    drawKitchen(state);
-    drawFridge(state);
-    drawSandals();
-    drawRian(state);
+    if (state.scene === 'warung') {
+      drawStreetSky(state);
+      drawGangSign();
+      drawCrates(state);
+      drawLampPost();
+      drawWarung(state);
+      drawSlamet(state);
+      drawMotor();
+      drawRian(state, 350, 300);
+    } else {
+      drawWall();
+      drawFloor();
+      drawWindow(state);
+      drawDoor(state);
+      drawPoster();
+      drawCalendar();
+      drawMattress();
+      drawMochi(state);
+      drawGalon();
+      drawFan(state);
+      drawTableAndCooker(state);
+      drawKitchen(state);
+      drawFridge(state);
+      drawSandals();
+      drawRian(state);
+    }
     drawHotspots(state);
     drawDialog(state);
     drawInventory(state);

@@ -1,9 +1,12 @@
-// Boot + loop "Nasi Goreng Jam 2 Pagi". Satu scene point-and-click:
-// klik hotspot -> dialog + (kadang) item masuk inventory; kumpulkan
-// nasi + telur + kecap, masak di kompor, makan dari piring -> menang.
+// Boot + loop "Nasi Goreng Jam 2 Pagi". Dua scene point-and-click:
+// scene 1 kamar kos: klik hotspot -> dialog + (kadang) item masuk
+// inventory; kumpulkan nasi + telur + kecap, lalu masak di kompor —
+// tapi gas habis di tengah jalan. Scene 2 warung Pak Slamet: bantu
+// cari koreknya yang hilang, pinjam tabung gas cadangan, pulang,
+// masak sampai jadi, makan dari piring -> menang.
 // ?seed=N menaruh seed. ?shot=start|play|end (dengan &seed=N) men-stage
 // scene itu, melukisnya dua kali, lalu set window.__shotReady.
-import { FIELD, HOTSPOTS, ITEMS, LINES, STEP, stoveMissingLine } from './config.js';
+import { FIELD, HOTSPOTS, HOTSPOTS2, ITEMS, LINES, STEP, stoveMissingLine } from './config.js';
 import { createRandom } from './random.js';
 import { createRenderer, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN } from './render.js';
 import { stageShot } from './shots.js';
@@ -21,12 +24,18 @@ const renderer = createRenderer(canvas);
 export function createState() {
   return {
     screen: SCREEN_TITLE,
+    scene: 'kos',
     t: 0,
     elapsed: 0,
     got: { nasi: false, telur: false, kecap: false },
     cooked: false,
     cooking: false,
     won: false,
+    gasOut: false,
+    slametTalked: false,
+    gotKorek: false,
+    gotGas: false,
+    cratesSearched: false,
     inventory: [],
     dialogue: LINES.intro,
     mochiCount: 0,
@@ -113,11 +122,21 @@ function handleHotspot(id) {
         break;
       }
       if (state.got.nasi && state.got.telur && state.got.kecap) {
+        if (!state.gasOut) {
+          // Peristiwa tengah masak: gas habis, pintu kos terbuka ke scene 2.
+          state.gasOut = true;
+          say(LINES.gasOut);
+          break;
+        }
+        if (!state.gotGas) {
+          say(LINES.stoveNoGas);
+          break;
+        }
         state.cooked = true;
         state.cooking = true;
         state.inventory = state.inventory.filter((item) => item.id !== 'nasi' && item.id !== 'telur' && item.id !== 'kecap');
         state.inventory.push(ITEMS.nasgor);
-        say(LINES.cooked);
+        say(LINES.cookedGas);
         // Api padam setelah sejenak; pakai waktu game, bukan Date.now.
         state.cookUntil = state.t + 1.2;
       } else say(stoveMissingLine(state));
@@ -129,6 +148,42 @@ function handleHotspot(id) {
         state.screen = SCREEN_WIN;
         say(LINES.plate);
       }
+      break;
+    case 'pintu':
+      state.scene = 'warung';
+      say(LINES.warungIntro);
+      break;
+    case 'slamet':
+      if (state.gotGas) say(LINES.slametAfter);
+      else if (state.gotKorek) {
+        // Serahkan korek, terima tabung gas cadangan.
+        state.gotGas = true;
+        state.inventory = state.inventory.filter((item) => item.id !== 'korek');
+        state.inventory.push(ITEMS.gas);
+        say(LINES.slametThanks);
+      } else if (state.slametTalked) say(LINES.slametHint);
+      else {
+        state.slametTalked = true;
+        say(LINES.slamet1);
+      }
+      break;
+    case 'crates':
+      if (!state.cratesSearched) {
+        state.cratesSearched = true;
+        state.gotKorek = true;
+        state.inventory.push(ITEMS.korek);
+        say(LINES.cratesFound);
+      } else say(LINES.cratesEmpty);
+      break;
+    case 'etalase':
+      say(LINES.etalase);
+      break;
+    case 'motor':
+      say(LINES.motor);
+      break;
+    case 'pulang':
+      state.scene = 'kos';
+      say(state.gotGas ? LINES.pulangGas : LINES.pulangNoGas);
       break;
     default:
       break;
@@ -166,8 +221,10 @@ function handleClick(event) {
     }
     return;
   }
-  for (const hs of HOTSPOTS) {
+  const list = state.scene === 'warung' ? HOTSPOTS2 : HOTSPOTS;
+  for (const hs of list) {
     if (hs.needsCooked && !state.cooked) continue;
+    if (hs.needsGasOut && !state.gasOut) continue;
     if (inRect(x, y, hs)) {
       handleHotspot(hs.id);
       return;

@@ -1,4 +1,4 @@
-// "Nasi Goreng Jam 2 Pagi" — satu scene kamar kos, point-and-click.
+// "Nasi Goreng Jam 2 Pagi" — kamar kos (scene 1) + warung Pak Slamet (scene 2).
 // Semua angka tuning dan warna di satu tempat. Playfield logis 1280x720;
 // renderer menskalakannya ke jendela. Tidak ada Date.now/Math.random di render.
 export const FIELD = { width: 1280, height: 720 };
@@ -71,6 +71,27 @@ export const PALETTE = {
   plate: '#f2ede2',
   nasgor: '#e8a34c',
   rice: '#f6f1e3',
+  // Warung Pak Slamet (scene 2): jalanan malam di seberang kos.
+  sky2: '#171c33',
+  sky2Light: '#232a4d',
+  street: '#2e2e33',
+  streetLine: '#d8c26a',
+  sidewalk: '#5d564c',
+  roofFar: '#0f1428',
+  awningRed: '#c0392b',
+  awningWhite: '#f4ead2',
+  stallWood: '#6b4a2a',
+  stallWoodDark: '#4e3420',
+  slametShirt: '#3f6d8e',
+  apron: '#f2ede2',
+  peci: '#1c1c1f',
+  motor: '#7d2e2e',
+  motorDark: '#5a1f1f',
+  crate: '#a9804f',
+  crateDark: '#8a6a3e',
+  signGreen: '#2e6b4f',
+  gasGreen: '#2e7d32',
+  gasGreenDark: '#1b5e20',
 };
 
 export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
@@ -82,10 +103,21 @@ export const HOTSPOTS = [
   { id: 'fridge', label: 'Kulkas Mini', x: 1108, y: 296, w: 116, h: 224 },
   { id: 'stove', label: 'Kompor', x: 872, y: 356, w: 140, h: 76 },
   { id: 'drawer', label: 'Laci Dapur', x: 872, y: 448, w: 150, h: 66 },
-  { id: 'mochi', label: 'Mochi si Kucing', x: 296, y: 436, w: 116, h: 72 },
+  { id: 'mochi', label: 'Mochi si Kucing', x: 330, y: 436, w: 116, h: 72 },
   { id: 'galon', label: 'Galon', x: 16, y: 462, w: 66, h: 96 },
+  // Muncul setelah gas habis; diklik untuk menyeberang ke warung Pak Slamet.
+  { id: 'pintu', label: 'Pintu Kos', x: 316, y: 260, w: 90, h: 240, needsGasOut: true },
   // Muncul setelah nasi goreng jadi; diklik untuk makan dan menang.
   { id: 'plate', label: 'Piring Nasi Goreng', x: 1022, y: 384, w: 88, h: 48, needsCooked: true },
+];
+
+// Hotspot scene 2: warung Pak Slamet di seberang jalan, jam 2 pagi.
+export const HOTSPOTS2 = [
+  { id: 'pulang', label: 'Pulang ke Kos', x: 16, y: 150, w: 170, h: 170 },
+  { id: 'slamet', label: 'Pak Slamet', x: 440, y: 220, w: 140, h: 180 },
+  { id: 'crates', label: 'Tumpukan Kardus', x: 80, y: 380, w: 190, h: 130 },
+  { id: 'etalase', label: 'Etalase Gorengan', x: 580, y: 320, w: 220, h: 90 },
+  { id: 'motor', label: 'Motor Tua', x: 980, y: 420, w: 200, h: 110 },
 ];
 
 export const ITEMS = {
@@ -93,6 +125,8 @@ export const ITEMS = {
   telur: { id: 'telur', name: 'Telur Ayam', short: 'Telur' },
   kecap: { id: 'kecap', name: 'Kecap Manis', short: 'Kecap' },
   nasgor: { id: 'nasgor', name: 'Nasi Goreng', short: 'Nasgor' },
+  korek: { id: 'korek', name: 'Korek Pak Slamet', short: 'Korek' },
+  gas: { id: 'gas', name: 'Tabung Gas 3 Kg', short: 'Tabung Gas' },
 };
 
 // Dialog ditulis tangan, humor kos. Speaker 'Rian' atau 'Mochi'.
@@ -110,6 +144,21 @@ export const LINES = {
   cooked: { speaker: 'Rian', text: 'Api nyala. Wok hei KW super... NASI GORENG JADI! Wanginya sampai kos sebelah.' },
   stoveHint: { speaker: 'Rian', text: 'Piringnya sudah di atas meja dapur. Makan dulu, mikir belakangan.' },
   plate: { speaker: 'Rian', text: 'Satu suap... dua suap... KENYANG! Jam 2 pagi, tapi hidup terasa benar lagi.' },
+  // Scene 2: gas habis, warung Pak Slamet.
+  gasOut: { speaker: 'Rian', text: 'Kompornya cuma bunyi "cess" terus mati. GAS HABIS. Jam 2 pagi pula. Nasib anak kos memang sinetron.' },
+  stoveNoGas: { speaker: 'Rian', text: 'Gas habis, tabungnya kosong melompong. Warung Pak Slamet di seberang jalan, siapa tahu ada tabung cadangan.' },
+  cookedGas: { speaker: 'Rian', text: 'Api nyala lagi, berkat tabung pinjaman Pak Slamet. NASI GORENG JADI! Wanginya sampai kos sebelah.' },
+  warungIntro: { speaker: 'Rian', text: 'Warung Pak Slamet masih buka. Lampu kuningnya nyala kayak mercusuar buat anak kos kelaparan.' },
+  slamet1: { speaker: 'Pak Slamet', text: 'Rian! Jam segini masih keluyuran? Korek saya hilang dari tadi. Bantu cariin, nanti tabung gas cadangan boleh kamu pinjam.' },
+  slametHint: { speaker: 'Pak Slamet', text: 'Coba bongkar tumpukan kardus di kiri itu. Tadi saya beresin dus krupuk di situ, koreknya mungkin nyelip.' },
+  slametThanks: { speaker: 'Pak Slamet', text: 'Nah, itu dia korek kesayangan saya! Nih, tabung gas cadangan. Pinjam aja, balikin besok. Jangan lupa bayar kos, Rian.' },
+  slametAfter: { speaker: 'Pak Slamet', text: 'Masak yang bener, jangan sampai gosong lagi kayak kemarin. Kos sebelah sampai batuk-batuk.' },
+  cratesFound: { speaker: 'Rian', text: 'Di balik kardus krupuk... KOREK PAK SLAMET! Masih bisa nyala. Misi penyelamatan gas dimulai.' },
+  cratesEmpty: { speaker: 'Rian', text: 'Kardusnya tinggal debu dan satu sandal jepit sebelah. Misteri kos yang tak terpecahkan.' },
+  etalase: { speaker: 'Rian', text: 'Gorengan masih hangat, bakwannya mengkilap... tapi dompet cuma tujuh ribu. Fokus, Rian. Fokus.' },
+  motor: { speaker: 'Rian', text: 'Motor Pak Slamet, tahun 98. Suaranya lebih keras dari bunyi perutku.' },
+  pulangGas: { speaker: 'Rian', text: 'Tabung gas sudah di tangan. Waktunya masak beneran, sebelum perut protes lagi.' },
+  pulangNoGas: { speaker: 'Rian', text: 'Balik dulu... eh, gasnya belum dapat. Pak Slamet masih nunggu koreknya ketemu.' },
   mochi: [
     { speaker: 'Mochi', text: 'Meong.' },
     { speaker: 'Rian', text: 'Jangan liatin gitu. Ini buat manusia.' },
